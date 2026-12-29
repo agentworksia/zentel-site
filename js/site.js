@@ -1,10 +1,11 @@
 // O disjuntor da abertura gira com a rolagem e pousa na área "Elétrica".
-// Sem JavaScript, ou com movimento reduzido, ficam as fotos paradas.
+// O movimento só acontece enquanto a pessoa rola a página. Com "Reduzir Movimento"
+// ligado, o disjuntor continua girando, mas as placas de vidro ficam paradas.
+// Sem JavaScript ficam as fotos paradas.
 (function () {
   var palco = document.getElementById('palco'), pouso = document.getElementById('pouso');
   var parado = matchMedia('(prefers-reduced-motion: reduce)');
-  var dados = navigator.connection && navigator.connection.saveData;
-  if (parado.matches || dados || !palco || !pouso) return;
+  if (!palco || !pouso) return;
 
   var TOTAL = 44, pequeno = innerWidth <= 800;
   var lado = pequeno ? 600 : 960, pasta = 'img/seq/' + lado + '/';
@@ -14,13 +15,25 @@
   var nitido = pequeno ? 900 : 1600;
   tela.id = 'viajante'; tela.width = tela.height = nitido; tela.setAttribute('aria-hidden', 'true');
 
-  var vidros = [].slice.call(document.querySelectorAll('[data-ritmo]'));
-  var vazio = new Image(); vazio.className = 'vazio'; vazio.alt = ''; vazio.src = 'img/eletrica-vazio.webp';
-  var sombra = new Image(); sombra.className = 'vazio'; sombra.alt = ''; sombra.src = 'img/eletrica-sombra.webp';
+  var vidros = parado.matches ? [] : [].slice.call(document.querySelectorAll('[data-ritmo]'));
+  var vazio = new Image(); vazio.className = 'vazio'; vazio.alt = '';
+  var sombra = new Image(); sombra.className = 'vazio'; sombra.alt = '';
 
+  // Espera a imagem chegar; se a rede falhar, tenta mais duas vezes.
+  function baixar(q, url, vezes) {
+    return new Promise(function (ok, erro) {
+      q.onload = ok;
+      q.onerror = function () {
+        if (!vezes) return erro();
+        setTimeout(function () { baixar(q, url + (url.indexOf('?') < 0 ? '?r=' : '') + vezes, vezes - 1).then(ok, erro); }, 600);
+      };
+      q.src = url;
+    });
+  }
   function carregar(i) {
-    var q = new Image(); q.src = i ? pasta + (i < 10 ? '0' : '') + i + '.webp' : 'img/disjuntor' + (pequeno ? '-900' : '') + '.webp'; quadros[i] = q;
-    return q.decode().then(function () { q.pronto = true; });
+    var q = new Image(); quadros[i] = q;
+    return baixar(q, i ? pasta + (i < 10 ? '0' : '') + i + '.webp' : 'img/disjuntor' + (pequeno ? '-900' : '') + '.webp', 2)
+      .then(function () { q.pronto = true; });
   }
   function caixa(el) {
     var r = el.getBoundingClientRect();
@@ -53,7 +66,7 @@
   }
   function pedir() { if (!pedido) { pedido = true; requestAnimationFrame(desenhar); } }
 
-  Promise.all([carregar(0), vazio.decode(), sombra.decode()]).then(function () {
+  Promise.all([carregar(0), baixar(vazio, 'img/eletrica-vazio.webp', 2), baixar(sombra, 'img/eletrica-sombra.webp', 2)]).then(function () {
     pouso.append(vazio, sombra);
     document.body.appendChild(tela);
     medir();
